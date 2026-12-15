@@ -1,0 +1,190 @@
+import AVFoundation
+import Combine
+import Foundation
+
+@MainActor
+final class AppState: ObservableObject {
+    @Published var decks: [String] = []
+    @Published var selectedDeck: String?
+    @Published var currentCard: AnkiCard?
+    @Published var isShowingAnswer: Bool = false
+    @Published var statusMessage: String? = "Anki 연결 확인 중..."
+    @Published var isLoading: Bool = false
+    @Published var isPlayingAudio: Bool = false
+    @Published var opacity: Double = 0.85
+    @Published var stealthHoverMode: Bool = false
+    @Published var isHovered: Bool = false
+
+    private let client = AnkiConnectClient()
+    private let deckDefaultsKey = "AnkiWidget.SelectedDeck"
+    private var audioPlayer: AVAudioPlayer?
+    private var syncTimer: Timer?
+
+    var effectiveOpacity: Double {
+        if stealthHoverMode && !isHovered {
+            return min(opacity, 0.22)
+        }
+        return opacity
+    }
+
+    func initialize() async {
+        await refreshDecks()
+        await refreshCard()
+    }
+
+    func refreshDecks() async {
+        do {
+            let fetched = try await client.fetchDeckNames()
+            decks = fetched.sorted()
+            if selectedDeck == nil {
+                if let saved = UserDefaults.standard.string(forKey: deckDefaultsKey),
+                   decks.contains(saved) {
+                    selectedDeck = saved
+                } else {
+                    selectedDeck = decks.first(where: { $0 != "기본" && $0 != "Default" }) ?? decks.first
+                }
+            }
+        } catch {
+            statusMessage = error.localizedDescription
+        }
+    }
+
+    func selectDeck(_ name: String) async {
+        selectedDeck = name
+        UserDefaults.standard.set(name, forKey: deckDefaultsKey)
+        isLoading = true
+        isShowingAnswer = false
+        defer { isLoading = false }
+
+        do {
+            let started = try await client.startDeckReview(deckName: name)
+            if !started {
+                currentCard = nil
+                statusMessage = "'\(name)' 덱에 학습할 카드 없음"
+                return
+            }
+            await refreshCard()
+        } catch {
+            statusMessage = error.localizedDescription
+        }
+    }
+
+    func refreshCard() async {
+        isLoading = true
+        defer { isLoading = false }
+
+        do {
+            if let card = try await client.fetchCurrentCard() {
+                currentCard = card
+                selectedDeck = card.deckName
+                isShowingAnswer = false
+                statusMessage = nil
+            } else {
+                currentCard = nil
+                isShowingAnswer = false
+                statusMessage = "현재 학습 중인 카드 없음.\n메뉴바에서 덱 선택 필요."
+            }
+        } catch {
+            currentCard = nil
+            statusMessage = error.localizedDescription
+        }
+    }
+
+    func revealAnswer() async {
+        guard currentCard != nil, !isShowingAnswer else { return }
+        do {
+            _ = try await client.showAnswer()
+            isShowingAnswer = true
+        } catch {
+            statusMessage = error.localizedDescription
+        }
+    }
+
+    func submitAnswer(ease: Int) async {
+        guard currentCard != nil else { return }
+        stopAudio()
+        isLoading = true
+        defer { isLoading = false }
+
+        do {
+            if !isShowingAnswer {
+                _ = try await client.showAnswer()
+            }
+            let ok = try await client.answerCard(ease: ease)
+            if ok {
+                isShowingAnswer = false
+                await refreshCard()
+            } else {
+                statusMessage = "답변 전송 실패"
+            }
+        } catch {
+            statusMessage = error.localizedDescription
+        }
+    }
+
+    func playAudio() async {
+        guard let filename = currentCard?.audioFiles.first else { return }
+        stopAudio()
+        isPlayingAudio = true
+        defer { isPlayingAudio = false }
+
+        do {
+            let data = try await client.fetchMediaData(filename: filename)
+            let player = try AVAudioPlayer(data: data)
+            self.audioPlayer = player
+            player.play()
+        } catch {
+            statusMessage = error.localizedDescription
+        }
+    }
+
+    func stopAudio() {
+        audioPlayer?.stop()
+        audioPlayer = nil
+        isPlayingAudio = false
+    }
+
+    func startAutoSync(interval: TimeInterval = 180) {
+        stopAutoSync()
+        syncTimer = Timer.scheduledTimer(withTimeInterval: interval, repeats: true) { [weak self] _ in
+            Task { @MainActor [weak self] in
+                await self?.syncCollection()
+            }
+        }
+    }
+
+    func stopAutoSync() {
+        syncTimer?.invalidate()
+        syncTimer = nil
+    }
+
+    func syncCollection() async {
+        try? await client.sync()
+    }
+
+    func undoLastReview() async {
+        stopAudio()
+        let previousCardId = currentCard?.cardId
+        let deckToReload = selectedDeck
+        isLoading = true
+        defer { isLoading = false }
+
+        do {
+            let ok = try await client.undo()
+            if ok {
+                isShowingAnswer = false
+                try? await Task.sleep(nanoseconds: 200_000_000)
+                await refreshCard()
+                if currentCard?.cardId == previousCardId, let deck = deckToReload {
+                    try? await client.exitToDeckBrowser()
+                    try? await Task.sleep(nanoseconds: 100_000_000)
+                    _ = try? await client.startDeckReview(deckName: deck)
+                    try? await Task.sleep(nanoseconds: 150_000_000)
+                    await refreshCard()
+                }
+            }
+        } catch {
+            statusMessage = error.localizedDescription
+        }
+    }
+}

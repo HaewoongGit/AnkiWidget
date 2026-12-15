@@ -1,0 +1,214 @@
+import AppKit
+import SwiftUI
+
+@MainActor
+final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
+    private let state = AppState()
+    private var panel: FloatingPanel?
+    private var statusItem: NSStatusItem?
+    private var hotKeyManager: HotKeyManager?
+
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        NSApp.setActivationPolicy(.accessory)
+
+        let contentView = ContentView(state: state) { [weak self] in
+            self?.hidePanel()
+        }
+        let floatingPanel = FloatingPanel(contentView: contentView)
+        self.panel = floatingPanel
+
+        setupMenuBar()
+        setupHotKey()
+        showPanel()
+        state.startAutoSync(interval: 180)
+
+        Task {
+            await state.initialize()
+        }
+    }
+
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        state.stopAutoSync()
+        Task { @MainActor in
+            await state.syncCollection()
+            NSApp.reply(toApplicationShouldTerminate: true)
+        }
+        return .terminateLater
+    }
+
+    private func setupHotKey() {
+        let manager = HotKeyManager { [weak self] action in
+            guard let self else { return }
+            switch action {
+            case .toggleVisibility:
+                self.togglePanel()
+            case .revealAnswer:
+                guard self.state.currentCard != nil,
+                      !self.state.isShowingAnswer,
+                      !self.state.isLoading else { return }
+                Task { await self.state.revealAnswer() }
+            case .submitEase(let ease):
+                guard (ease == 1 || ease == 3),
+                      let card = self.state.currentCard,
+                      self.state.isShowingAnswer,
+                      !self.state.isLoading,
+                      card.buttons.contains(ease) else { return }
+                Task { await self.state.submitAnswer(ease: ease) }
+            case .undo:
+                guard !self.state.isLoading else { return }
+                Task { await self.state.undoLastReview() }
+            }
+        }
+        manager.registerBossHotKey()
+        self.hotKeyManager = manager
+    }
+
+    private func setupMenuBar() {
+        let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
+        if let button = item.button {
+            button.image = NSImage(
+                systemSymbolName: "rectangle.bottomhalf.inset.filled",
+                accessibilityDescription: "AnkiWidget"
+            )
+        }
+
+        let menu = NSMenu()
+        menu.delegate = self
+        item.menu = menu
+        self.statusItem = item
+    }
+
+    func menuNeedsUpdate(_ menu: NSMenu) {
+        menu.removeAllItems()
+
+        let isVisible = panel?.isVisible ?? false
+        let toggleTitle = isVisible ? "위젯 숨기기 (⌥Space)" : "위젯 표시 (⌥Space)"
+        let toggleItem = NSMenuItem(title: toggleTitle, action: #selector(togglePanel), keyEquivalent: "")
+        toggleItem.target = self
+        menu.addItem(toggleItem)
+
+        let resetPosItem = NSMenuItem(title: "우측 하단 위치 초기화", action: #selector(resetPosition), keyEquivalent: "")
+        resetPosItem.target = self
+        menu.addItem(resetPosItem)
+
+        let syncNowItem = NSMenuItem(title: "지금 서버 동기화", action: #selector(syncNowAction), keyEquivalent: "")
+        syncNowItem.target = self
+        menu.addItem(syncNowItem)
+
+        menu.addItem(.separator())
+
+        // Deck submenu
+        let deckMenuItem = NSMenuItem(title: "덱 선택", action: nil, keyEquivalent: "")
+        let deckSubmenu = NSMenu()
+        if state.decks.isEmpty {
+            let emptyItem = NSMenuItem(title: "덱 없음 (Anki 확인)", action: nil, keyEquivalent: "")
+            emptyItem.isEnabled = false
+            deckSubmenu.addItem(emptyItem)
+        } else {
+            for deck in state.decks {
+                let dItem = NSMenuItem(title: deck, action: #selector(selectDeckFromMenu(_:)), keyEquivalent: "")
+                dItem.target = self
+                dItem.representedObject = deck
+                if state.selectedDeck == deck {
+                    dItem.state = .on
+                }
+                deckSubmenu.addItem(dItem)
+            }
+        }
+        deckSubmenu.addItem(.separator())
+        let refreshDecksItem = NSMenuItem(title: "덱 목록 새로고침", action: #selector(refreshDecksAction), keyEquivalent: "")
+        refreshDecksItem.target = self
+        deckSubmenu.addItem(refreshDecksItem)
+        deckMenuItem.submenu = deckSubmenu
+        menu.addItem(deckMenuItem)
+
+        // Opacity submenu
+        let opacityMenuItem = NSMenuItem(title: "투명도", action: nil, keyEquivalent: "")
+        let opacitySubmenu = NSMenu()
+        for pct in [30, 50, 75, 85, 100] {
+            let val = Double(pct) / 100.0
+            let oItem = NSMenuItem(title: "\(pct)%", action: #selector(selectOpacity(_:)), keyEquivalent: "")
+            oItem.target = self
+            oItem.representedObject = val
+            if abs(state.opacity - val) < 0.02 {
+                oItem.state = .on
+            }
+            opacitySubmenu.addItem(oItem)
+        }
+        opacityMenuItem.submenu = opacitySubmenu
+        menu.addItem(opacityMenuItem)
+
+        // Stealth hover toggle
+        let hoverItem = NSMenuItem(
+            title: "마우스 올릴 때만 선명하게",
+            action: #selector(toggleStealthHover),
+            keyEquivalent: ""
+        )
+        hoverItem.target = self
+        hoverItem.state = state.stealthHoverMode ? .on : .off
+        menu.addItem(hoverItem)
+
+        menu.addItem(.separator())
+
+        let quitItem = NSMenuItem(title: "종료", action: #selector(quitApp), keyEquivalent: "q")
+        quitItem.target = self
+        menu.addItem(quitItem)
+    }
+
+    private func showPanel() {
+        panel?.orderFront(nil)
+        hotKeyManager?.registerStudyHotKeys()
+    }
+
+    private func hidePanel() {
+        panel?.orderOut(nil)
+        hotKeyManager?.unregisterStudyHotKeys()
+    }
+
+    @objc private func togglePanel() {
+        guard let panel else { return }
+        if panel.isVisible {
+            hidePanel()
+        } else {
+            showPanel()
+        }
+    }
+
+    @objc private func resetPosition() {
+        panel?.positionBottomRight()
+        showPanel()
+    }
+
+    @objc private func selectDeckFromMenu(_ sender: NSMenuItem) {
+        guard let deck = sender.representedObject as? String else { return }
+        Task {
+            await state.selectDeck(deck)
+            showPanel()
+        }
+    }
+
+    @objc private func refreshDecksAction() {
+        Task {
+            await state.refreshDecks()
+        }
+    }
+
+    @objc private func selectOpacity(_ sender: NSMenuItem) {
+        guard let val = sender.representedObject as? Double else { return }
+        state.opacity = val
+    }
+
+    @objc private func toggleStealthHover() {
+        state.stealthHoverMode.toggle()
+    }
+
+    @objc private func syncNowAction() {
+        Task {
+            await state.syncCollection()
+        }
+    }
+
+    @objc private func quitApp() {
+        NSApp.terminate(nil)
+    }
+}

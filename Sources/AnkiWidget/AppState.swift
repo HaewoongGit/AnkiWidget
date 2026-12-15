@@ -76,7 +76,15 @@ final class AppState: ObservableObject {
         do {
             if let card = try await client.fetchCurrentCard() {
                 currentCard = card
-                selectedDeck = card.deckName
+                if let currentSelected = selectedDeck {
+                    let isSameOrSubdeck = card.deckName == currentSelected
+                        || card.deckName.hasPrefix("\(currentSelected)::")
+                    if !isSameOrSubdeck {
+                        selectedDeck = card.deckName
+                    }
+                } else {
+                    selectedDeck = card.deckName
+                }
                 isShowingAnswer = false
                 statusMessage = nil
             } else {

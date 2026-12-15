@@ -35,6 +35,19 @@ struct ContentView: View {
         }
     }
 
+    private var headerDeckTitle: String {
+        guard let selected = state.selectedDeck else {
+            return state.currentCard?.deckName ?? "Anki"
+        }
+        if let cardDeck = state.currentCard?.deckName,
+           cardDeck != selected,
+           cardDeck.hasPrefix("\(selected)::") {
+            let sub = String(cardDeck.dropFirst(selected.count + 2))
+            return "\(selected) (\(sub))"
+        }
+        return selected
+    }
+
     private var headerBar: some View {
         HStack(spacing: 6) {
             Circle()
@@ -59,7 +72,7 @@ struct ContentView: View {
                 }
             } label: {
                 HStack(spacing: 3) {
-                    Text(state.selectedDeck ?? "Anki")
+                    Text(headerDeckTitle)
                         .font(.system(size: 12, weight: .medium))
                         .foregroundColor(.secondary)
                         .lineLimit(1)

@@ -27,7 +27,7 @@ struct ContentView: View {
             }
             .padding(12)
         }
-        .frame(width: 340, height: 260)
+        .frame(width: 340, height: 300)
         .opacity(state.effectiveOpacity)
         .animation(.easeInOut(duration: 0.15), value: state.effectiveOpacity)
         .onHover { hovering in

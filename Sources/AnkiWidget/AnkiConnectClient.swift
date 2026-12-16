@@ -136,21 +136,42 @@ final class AnkiConnectClient: Sendable {
     }
 
     func answerCard(ease: Int) async throws -> Bool {
-        let data = try await sendRequest(action: "guiAnswerCard", params: ["ease": ease])
-        let decoded = try JSONDecoder().decode(AnkiResponse<Bool>.self, from: data)
+        let actions: [[String: Any]] = [
+            ["action": "guiAnswerCard", "version": 6, "params": ["ease": ease]]
+        ]
+        let data = try await sendRequest(action: "multi", params: ["actions": actions])
+        let decoded = try JSONDecoder().decode(AnkiResponse<[AnkiResponse<Bool>]>.self, from: data)
         if let error = decoded.error {
             throw AnkiConnectError.apiError(error)
         }
-        return decoded.result ?? false
+        guard let first = decoded.result?.first else {
+            return false
+        }
+        if let error = first.error {
+            throw AnkiConnectError.apiError(error)
+        }
+        return first.result ?? false
     }
 
     func undo() async throws -> Bool {
-        let data = try await sendRequest(action: "guiUndo", params: nil)
-        let decoded = try JSONDecoder().decode(AnkiResponse<Bool>.self, from: data)
+        let actions: [[String: Any]] = [
+            ["action": "guiUndo", "version": 6]
+        ]
+        let data = try await sendRequest(action: "multi", params: ["actions": actions])
+        let decoded = try JSONDecoder().decode(AnkiResponse<[AnkiResponse<Bool>]>.self, from: data)
         if let error = decoded.error {
             throw AnkiConnectError.apiError(error)
         }
-        return decoded.result ?? false
+        guard let first = decoded.result?.first else {
+            return false
+        }
+        if let error = first.error {
+            if error.localizedCaseInsensitiveContains("Nothing to undo") {
+                return false
+            }
+            throw AnkiConnectError.apiError(error)
+        }
+        return first.result ?? false
     }
 
     func exitToDeckBrowser() async throws {

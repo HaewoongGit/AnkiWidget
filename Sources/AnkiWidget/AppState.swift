@@ -173,7 +173,7 @@ final class AppState: ObservableObject {
     func undoLastReview() async {
         stopAudio()
         let previousCardId = currentCard?.cardId
-        let deckToReload = selectedDeck
+        let deckToReload = selectedDeck ?? currentCard?.deckName
         isLoading = true
         defer { isLoading = false }
 
@@ -181,13 +181,17 @@ final class AppState: ObservableObject {
             let ok = try await client.undo()
             if ok {
                 isShowingAnswer = false
-                try? await Task.sleep(nanoseconds: 200_000_000)
-                await refreshCard()
-                if currentCard?.cardId == previousCardId, let deck = deckToReload {
-                    try? await client.exitToDeckBrowser()
-                    try? await Task.sleep(nanoseconds: 100_000_000)
-                    _ = try? await client.startDeckReview(deckName: deck)
-                    try? await Task.sleep(nanoseconds: 150_000_000)
+                if let deck = deckToReload {
+                    await refreshCard()
+                    if currentCard?.cardId == previousCardId {
+                        isLoading = true
+                        try? await client.exitToDeckBrowser()
+                        try? await Task.sleep(nanoseconds: 150_000_000)
+                        _ = try? await client.startDeckReview(deckName: deck)
+                        try? await Task.sleep(nanoseconds: 150_000_000)
+                        await refreshCard()
+                    }
+                } else {
                     await refreshCard()
                 }
             }

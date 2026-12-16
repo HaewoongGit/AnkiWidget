@@ -4,7 +4,7 @@ import SwiftUI
 final class FloatingPanel: NSPanel {
     init<Content: View>(contentView: Content) {
         super.init(
-            contentRect: NSRect(x: 0, y: 0, width: 340, height: 260),
+            contentRect: NSRect(x: 0, y: 0, width: 340, height: 300),
             styleMask: [.nonactivatingPanel, .borderless, .fullSizeContentView],
             backing: .buffered,
             defer: false

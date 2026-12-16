@@ -279,6 +279,13 @@ enum HTMLCleaner {
             options: .regularExpression
         )
 
+        // Remove inline hidden elements (e.g. <div style="display: none;">...</div>)
+        text = text.replacingOccurrences(
+            of: #"(?is)<(div|span|p)\b[^>]*\bstyle\s*=\s*["'][^"']*display\s*:\s*none[^"']*["'][^>]*>.*?</\1>"#,
+            with: "",
+            options: .regularExpression
+        )
+
         // Remove card metadata tag blocks like <div class="tag">v1.00.5_333</div>
         text = text.replacingOccurrences(
             of: #"(?is)<(div|span)\b[^>]*\bclass\s*=\s*["'][^"']*\btag\b[^"']*["'][^>]*>.*?</\1>"#,
@@ -311,8 +318,10 @@ enum HTMLCleaner {
         )
 
         if keepFormattingTags {
-            // Preserve <b>, </b>, <strong>, </strong>, <i>, </i>, <em>, </em> by temporarily tokenizing
+            // Preserve <b>, </b>, <strong>, </strong>, <i>, </i>, <em>, </em>, and cloze highlights
             let tokens: [(String, String)] = [
+                (#"(?is)<span\b[^>]*\bclass\s*=\s*["'][^"']*\bcloze\b[^"']*["'][^>]*>(.*?)</span>"#, "[[B_OPEN]]$1[[B_CLOSE]]"),
+                (#"\{\{c\d+::(.*?)(?:::.*?)?\}\}"#, "[[B_OPEN]]$1[[B_CLOSE]]"),
                 (#"(?i)<(b|strong)\b[^>]*>"#, "[[B_OPEN]]"),
                 (#"(?i)</(b|strong)>"#, "[[B_CLOSE]]"),
                 (#"(?i)<(i|em)\b[^>]*>"#, "[[I_OPEN]]"),
@@ -321,6 +330,12 @@ enum HTMLCleaner {
             for (pattern, token) in tokens {
                 text = text.replacingOccurrences(of: pattern, with: token, options: .regularExpression)
             }
+        } else {
+            text = text.replacingOccurrences(
+                of: #"\{\{c\d+::(.*?)(?:::.*?)?\}\}"#,
+                with: "$1",
+                options: .regularExpression
+            )
         }
 
         // Strip remaining HTML tags

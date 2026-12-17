@@ -24,6 +24,10 @@ struct ContentView: View {
 
                 Spacer(minLength: 0)
 
+                if let card = state.currentCard {
+                    statsBar(for: card)
+                }
+
                 actionBar
             }
             .padding(12)
@@ -201,6 +205,51 @@ struct ContentView: View {
                     .frame(maxWidth: .infinity)
                 Spacer()
             }
+        }
+    }
+
+    private func statsBar(for card: AnkiCard) -> some View {
+        HStack(spacing: 8) {
+            Text(card.queueType.label)
+                .font(.system(size: 10.5, weight: .semibold))
+                .foregroundColor(queueColor(card.queueType))
+                .padding(.horizontal, 6)
+                .padding(.vertical, 2)
+                .background(queueColor(card.queueType).opacity(0.16))
+                .cornerRadius(4)
+
+            Spacer()
+
+            if let stats = state.deckStats {
+                HStack(spacing: 8) {
+                    statItem(label: "새", count: stats.newCount, type: .new, active: card.queueType == .new)
+                    statItem(label: "학습", count: stats.learnCount, type: .learning, active: card.queueType == .learning)
+                    statItem(label: "복습", count: stats.reviewCount, type: .review, active: card.queueType == .review)
+                }
+            }
+        }
+    }
+
+    private func statItem(label: String, count: Int, type: CardQueueType, active: Bool) -> some View {
+        HStack(spacing: 2) {
+            Text(label)
+                .font(.system(size: 10.5, weight: active ? .bold : .regular))
+                .foregroundColor(.secondary)
+            Text("\(count)")
+                .font(.system(size: 11, weight: active ? .bold : .medium).monospacedDigit())
+                .foregroundColor(queueColor(type).opacity(active ? 1.0 : 0.8))
+                .underline(active)
+        }
+    }
+
+    private func queueColor(_ type: CardQueueType) -> Color {
+        switch type {
+        case .new:
+            return Color(red: 0.376, green: 0.647, blue: 0.980) // #60a5fa
+        case .learning:
+            return Color(red: 0.973, green: 0.443, blue: 0.443) // #f87171
+        case .review:
+            return Color(red: 0.290, green: 0.871, blue: 0.502) // #4ade80
         }
     }
 

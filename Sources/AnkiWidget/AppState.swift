@@ -7,6 +7,7 @@ final class AppState: ObservableObject {
     @Published var decks: [String] = []
     @Published var selectedDeck: String?
     @Published var currentCard: AnkiCard?
+    @Published var deckStats: DeckStats?
     @Published var isShowingAnswer: Bool = false
     @Published var statusMessage: String? = "Anki 연결 확인 중..."
     @Published var isLoading: Bool = false
@@ -89,10 +90,17 @@ final class AppState: ObservableObject {
                 }
                 isShowingAnswer = false
                 statusMessage = nil
+                let statsDeck = selectedDeck ?? card.deckName
+                deckStats = await client.fetchDeckStats(deckName: statsDeck)
             } else {
                 currentCard = nil
                 isShowingAnswer = false
                 statusMessage = "현재 학습 중인 카드 없음.\n메뉴바에서 덱 선택 필요."
+                if let statsDeck = selectedDeck {
+                    deckStats = await client.fetchDeckStats(deckName: statsDeck)
+                } else {
+                    deckStats = nil
+                }
             }
         } catch {
             currentCard = nil

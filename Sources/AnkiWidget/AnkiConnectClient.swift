@@ -1,6 +1,26 @@
 import Foundation
 import SwiftUI
 
+enum CardQueueType: Sendable, Equatable {
+    case new
+    case learning
+    case review
+
+    var label: String {
+        switch self {
+        case .new: return "새 카드"
+        case .learning: return "학습 중"
+        case .review: return "복습"
+        }
+    }
+}
+
+struct DeckStats: Sendable, Equatable {
+    let newCount: Int
+    let learnCount: Int
+    let reviewCount: Int
+}
+
 struct AnkiCard: Sendable, Equatable {
     let cardId: Int
     let deckName: String
@@ -11,6 +31,7 @@ struct AnkiCard: Sendable, Equatable {
     let buttons: [Int]
     let nextReviews: [String]
     let audioFiles: [String]
+    let queueType: CardQueueType
 }
 
 enum AnkiConnectError: LocalizedError {
@@ -91,6 +112,7 @@ final class AnkiConnectClient: Sendable {
         )
         let answerPlain = HTMLCleaner.stripFormattingTags(answerTagged)
         let audioFiles = Self.extractAudioFiles(from: payload.fields)
+        let queueType = await fetchCardQueueType(cardId: payload.cardId)
 
         return AnkiCard(
             cardId: payload.cardId,
@@ -101,8 +123,49 @@ final class AnkiConnectClient: Sendable {
             answerAttributed: HTMLCleaner.toAttributedString(answerTagged, fontSize: 14, baseWeight: .regular),
             buttons: payload.buttons ?? [1, 2, 3, 4],
             nextReviews: payload.nextReviews ?? [],
-            audioFiles: audioFiles
+            audioFiles: audioFiles,
+            queueType: queueType
         )
+    }
+
+    func fetchCardQueueType(cardId: Int) async -> CardQueueType {
+        do {
+            let data = try await sendRequest(action: "cardsInfo", params: ["cards": [cardId]])
+            let decoded = try JSONDecoder().decode(AnkiResponse<[CardInfoPayload]>.self, from: data)
+            if let info = decoded.result?.first {
+                switch info.queue {
+                case 0: return .new
+                case 1, 3: return .learning
+                case 2: return .review
+                default:
+                    switch info.type {
+                    case 0: return .new
+                    case 1, 3: return .learning
+                    default: return .review
+                    }
+                }
+            }
+        } catch {
+            return .review
+        }
+        return .review
+    }
+
+    func fetchDeckStats(deckName: String) async -> DeckStats? {
+        do {
+            let data = try await sendRequest(action: "getDeckStats", params: ["decks": [deckName]])
+            let decoded = try JSONDecoder().decode(AnkiResponse<[String: DeckStatPayload]>.self, from: data)
+            guard let stat = decoded.result?.values.first else {
+                return nil
+            }
+            return DeckStats(
+                newCount: stat.new_count ?? 0,
+                learnCount: stat.learn_count ?? 0,
+                reviewCount: stat.review_count ?? 0
+            )
+        } catch {
+            return nil
+        }
     }
 
     func fetchMediaData(filename: String) async throws -> Data {
@@ -262,6 +325,17 @@ private struct FieldPayload: Decodable {
     let order: Int?
 }
 
+private struct CardInfoPayload: Decodable {
+    let queue: Int?
+    let type: Int?
+}
+
+private struct DeckStatPayload: Decodable {
+    let new_count: Int?
+    let learn_count: Int?
+    let review_count: Int?
+}
+
 extension AnkiConnectClient {
     private static func extractAudioFiles(from fields: [String: FieldPayload]?) -> [String] {
         guard let fields else { return [] }
@@ -328,7 +402,17 @@ enum HTMLCleaner {
             options: .regularExpression
         )
         text = text.replacingOccurrences(
-            of: #"(?i)</(p|div|li|tr|h[1-6])>"#,
+            of: #"(?i)<li\b[^>]*>"#,
+            with: "\n• ",
+            options: .regularExpression
+        )
+        text = text.replacingOccurrences(
+            of: #"(?i)<(ul|ol|p|div|h[1-6])\b[^>]*>"#,
+            with: "\n",
+            options: .regularExpression
+        )
+        text = text.replacingOccurrences(
+            of: #"(?i)</(p|div|li|ul|ol|tr|h[1-6])>"#,
             with: "\n",
             options: .regularExpression
         )
@@ -379,6 +463,12 @@ enum HTMLCleaner {
         for (entity, replacement) in entities {
             text = text.replacingOccurrences(of: entity, with: replacement)
         }
+
+        // Trim per-line HTML indentation spaces
+        text = text
+            .components(separatedBy: .newlines)
+            .map { $0.trimmingCharacters(in: .whitespaces) }
+            .joined(separator: "\n")
 
         // Collapse excessive blank lines
         text = text.replacingOccurrences(

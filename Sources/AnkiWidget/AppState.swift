@@ -21,6 +21,7 @@ final class AppState: ObservableObject {
     private let deckDefaultsKey = "AnkiWidget.SelectedDeck"
     private var audioPlayer: AVAudioPlayer?
     private var syncTimer: Timer?
+    private var autoSyncInterval: TimeInterval = 180
     private var toastTask: Task<Void, Never>?
 
     var effectiveOpacity: Double {
@@ -135,6 +136,7 @@ final class AppState: ObservableObject {
             }
             if ok {
                 isShowingAnswer = false
+                resetAutoSyncTimer()
                 await refreshCard()
             } else {
                 showToast("답변 전송 실패")
@@ -167,8 +169,13 @@ final class AppState: ObservableObject {
     }
 
     func startAutoSync(interval: TimeInterval = 180) {
+        autoSyncInterval = interval
+        resetAutoSyncTimer()
+    }
+
+    func resetAutoSyncTimer() {
         stopAutoSync()
-        syncTimer = Timer.scheduledTimer(withTimeInterval: interval, repeats: true) { [weak self] _ in
+        syncTimer = Timer.scheduledTimer(withTimeInterval: autoSyncInterval, repeats: false) { [weak self] _ in
             Task { @MainActor [weak self] in
                 await self?.syncCollection()
             }

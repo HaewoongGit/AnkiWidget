@@ -7,6 +7,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var panel: FloatingPanel?
     private var statusItem: NSStatusItem?
     private var hotKeyManager: HotKeyManager?
+    private var localKeyMonitor: Any?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.setActivationPolicy(.accessory)
@@ -25,6 +26,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
         setupMenuBar()
         setupHotKey()
+        setupLocalKeyMonitor()
         showPanel()
         state.startAutoSync(interval: 180)
 
@@ -64,29 +66,62 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     private func setupHotKey() {
         let manager = HotKeyManager { [weak self] action in
-            guard let self else { return }
-            switch action {
-            case .toggleVisibility:
-                self.togglePanel()
-            case .revealAnswer:
-                guard self.state.currentCard != nil,
-                      !self.state.isShowingAnswer,
-                      !self.state.isLoading else { return }
-                Task { await self.state.revealAnswer() }
-            case .submitEase(let ease):
-                guard (ease == 1 || ease == 3),
-                      let card = self.state.currentCard,
-                      self.state.isShowingAnswer,
-                      !self.state.isLoading,
-                      card.buttons.contains(ease) else { return }
-                Task { await self.state.submitAnswer(ease: ease) }
-            case .undo:
-                guard !self.state.isLoading else { return }
-                Task { await self.state.undoLastReview() }
-            }
+            self?.handleHotKeyAction(action)
         }
         manager.registerBossHotKey()
         self.hotKeyManager = manager
+    }
+
+    private func setupLocalKeyMonitor() {
+        localKeyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
+            guard let self,
+                  let panel = self.panel,
+                  panel.isVisible,
+                  panel.isKeyWindow else {
+                return event
+            }
+            let modifiers = event.modifierFlags.intersection([.command, .control, .option])
+            guard modifiers.isEmpty else { return event }
+
+            switch event.keyCode {
+            case 49: // Space
+                self.handleHotKeyAction(.revealAnswer)
+                return nil
+            case 18, 83: // 1, Keypad 1
+                self.handleHotKeyAction(.submitEase(1))
+                return nil
+            case 20, 85: // 3, Keypad 3
+                self.handleHotKeyAction(.submitEase(3))
+                return nil
+            case 6: // Z
+                self.handleHotKeyAction(.undo)
+                return nil
+            default:
+                return event
+            }
+        }
+    }
+
+    private func handleHotKeyAction(_ action: StudyHotKeyAction) {
+        switch action {
+        case .toggleVisibility:
+            togglePanel()
+        case .revealAnswer:
+            guard state.currentCard != nil,
+                  !state.isShowingAnswer,
+                  !state.isLoading else { return }
+            Task { await state.revealAnswer() }
+        case .submitEase(let ease):
+            guard (ease == 1 || ease == 3),
+                  let card = state.currentCard,
+                  state.isShowingAnswer,
+                  !state.isLoading,
+                  card.buttons.contains(ease) else { return }
+            Task { await state.submitAnswer(ease: ease) }
+        case .undo:
+            guard !state.isLoading else { return }
+            Task { await state.undoLastReview() }
+        }
     }
 
     private func setupMenuBar() {

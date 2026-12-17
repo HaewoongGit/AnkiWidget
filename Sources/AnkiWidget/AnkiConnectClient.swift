@@ -470,10 +470,15 @@ enum HTMLCleaner {
             .map { $0.trimmingCharacters(in: .whitespaces) }
             .joined(separator: "\n")
 
-        // Collapse excessive blank lines
+        // Collapse excessive blank lines and remove blank lines before bullet items
         text = text.replacingOccurrences(
             of: #"\n{3,}"#,
             with: "\n\n",
+            options: .regularExpression
+        )
+        text = text.replacingOccurrences(
+            of: #"\n{2,}(?=• )"#,
+            with: "\n",
             options: .regularExpression
         )
 

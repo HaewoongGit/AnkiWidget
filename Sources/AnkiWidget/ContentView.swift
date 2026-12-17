@@ -4,6 +4,7 @@ import AppKit
 struct ContentView: View {
     @ObservedObject var state: AppState
     let onHide: () -> Void
+    let onQuit: () -> Void
 
     var body: some View {
         ZStack {
@@ -26,10 +27,27 @@ struct ContentView: View {
                 actionBar
             }
             .padding(12)
+
+            if let toast = state.toastMessage {
+                VStack {
+                    Spacer()
+                    Text(toast)
+                        .font(.system(size: 11.5, weight: .semibold))
+                        .foregroundColor(.white)
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 5)
+                        .background(Color.black.opacity(0.75))
+                        .cornerRadius(8)
+                        .padding(.bottom, 46)
+                }
+                .allowsHitTesting(false)
+                .transition(.opacity)
+            }
         }
         .frame(width: 340, height: 300)
         .opacity(state.effectiveOpacity)
         .animation(.easeInOut(duration: 0.15), value: state.effectiveOpacity)
+        .animation(.easeInOut(duration: 0.2), value: state.toastMessage)
         .onHover { hovering in
             state.isHovered = hovering
         }
@@ -121,12 +139,20 @@ struct ContentView: View {
             .help("새로고침")
 
             Button(action: onHide) {
-                Image(systemName: "xmark")
+                Image(systemName: "minus")
                     .font(.system(size: 10, weight: .medium))
                     .foregroundColor(.secondary)
             }
             .buttonStyle(.plain)
             .help("숨기기 (⌥Space)")
+
+            Button(action: onQuit) {
+                Image(systemName: "xmark")
+                    .font(.system(size: 10, weight: .medium))
+                    .foregroundColor(.secondary)
+            }
+            .buttonStyle(.plain)
+            .help("완전 종료")
         }
     }
 

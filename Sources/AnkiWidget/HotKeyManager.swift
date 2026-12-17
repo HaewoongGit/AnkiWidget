@@ -52,9 +52,9 @@ final class HotKeyManager {
                 switch hotKeyID.id {
                 case 1: action = .toggleVisibility
                 case 2: action = .revealAnswer
-                case 3: action = .submitEase(1)
+                case 3, 8: action = .submitEase(1)
                 case 4: action = .submitEase(2)
-                case 5: action = .submitEase(3)
+                case 5, 9: action = .submitEase(3)
                 case 6: action = .submitEase(4)
                 case 7: action = .undo
                 default: action = nil
@@ -102,7 +102,9 @@ final class HotKeyManager {
             (2, UInt32(kVK_Space)),
             (3, UInt32(kVK_ANSI_1)),
             (5, UInt32(kVK_ANSI_3)),
-            (7, UInt32(kVK_ANSI_Z))
+            (7, UInt32(kVK_ANSI_Z)),
+            (8, UInt32(kVK_ANSI_Keypad1)),
+            (9, UInt32(kVK_ANSI_Keypad3))
         ]
 
         for (id, keyCode) in mappings {

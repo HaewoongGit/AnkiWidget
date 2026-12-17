@@ -11,6 +11,7 @@ final class AppState: ObservableObject {
     @Published var statusMessage: String? = "Anki 연결 확인 중..."
     @Published var isLoading: Bool = false
     @Published var isPlayingAudio: Bool = false
+    @Published var toastMessage: String?
     @Published var opacity: Double = 0.85
     @Published var stealthHoverMode: Bool = false
     @Published var isHovered: Bool = false
@@ -19,6 +20,7 @@ final class AppState: ObservableObject {
     private let deckDefaultsKey = "AnkiWidget.SelectedDeck"
     private var audioPlayer: AVAudioPlayer?
     private var syncTimer: Timer?
+    private var toastTask: Task<Void, Never>?
 
     var effectiveOpacity: Double {
         if stealthHoverMode && !isHovered {
@@ -118,15 +120,19 @@ final class AppState: ObservableObject {
             if !isShowingAnswer {
                 _ = try await client.showAnswer()
             }
-            let ok = try await client.answerCard(ease: ease)
+            var ok = try await client.answerCard(ease: ease)
+            if !ok {
+                _ = try? await client.showAnswer()
+                ok = try await client.answerCard(ease: ease)
+            }
             if ok {
                 isShowingAnswer = false
                 await refreshCard()
             } else {
-                statusMessage = "답변 전송 실패"
+                showToast("답변 전송 실패")
             }
         } catch {
-            statusMessage = error.localizedDescription
+            showToast(error.localizedDescription)
         }
     }
 
@@ -166,8 +172,27 @@ final class AppState: ObservableObject {
         syncTimer = nil
     }
 
-    func syncCollection() async {
-        try? await client.sync()
+    func showToast(_ message: String, duration: TimeInterval = 2.0) {
+        toastTask?.cancel()
+        toastMessage = message
+        toastTask = Task { @MainActor [weak self] in
+            try? await Task.sleep(nanoseconds: UInt64(duration * 1_000_000_000))
+            guard !Task.isCancelled else { return }
+            self?.toastMessage = nil
+        }
+    }
+
+    func syncCollection(showFeedback: Bool = false) async {
+        do {
+            try await client.sync()
+            if showFeedback {
+                showToast("서버 동기화 완료")
+            }
+        } catch {
+            if showFeedback {
+                showToast("동기화 실패")
+            }
+        }
     }
 
     func undoLastReview() async {
@@ -194,9 +219,16 @@ final class AppState: ObservableObject {
                 } else {
                     await refreshCard()
                 }
+                if currentCard?.cardId != previousCardId {
+                    showToast("이전 카드로 되돌림")
+                } else {
+                    showToast("이전 학습 취소됨")
+                }
+            } else {
+                showToast("되돌릴 기록 없음")
             }
         } catch {
-            statusMessage = error.localizedDescription
+            showToast(error.localizedDescription)
         }
     }
 }

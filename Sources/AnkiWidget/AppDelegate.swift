@@ -11,9 +11,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.setActivationPolicy(.accessory)
 
-        let contentView = ContentView(state: state) { [weak self] in
-            self?.hidePanel()
-        }
+        let contentView = ContentView(
+            state: state,
+            onHide: { [weak self] in
+                self?.hidePanel()
+            },
+            onQuit: { [weak self] in
+                self?.quitApp()
+            }
+        )
         let floatingPanel = FloatingPanel(contentView: contentView)
         self.panel = floatingPanel
 
@@ -27,11 +33,31 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
     }
 
+    private var isTerminating = false
+
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        if isTerminating {
+            return .terminateNow
+        }
+        isTerminating = true
         state.stopAutoSync()
+        hotKeyManager?.unregisterAll()
+
+        var replied = false
+        let finishTermination: @MainActor () -> Void = {
+            guard !replied else { return }
+            replied = true
+            NSApp.reply(toApplicationShouldTerminate: true)
+        }
+
+        // Hard 2s timeout so quit never hangs if AnkiConnect/sync stalls
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2.0) {
+            finishTermination()
+        }
+
         Task { @MainActor in
             await state.syncCollection()
-            NSApp.reply(toApplicationShouldTerminate: true)
+            finishTermination()
         }
         return .terminateLater
     }
@@ -79,6 +105,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     func menuNeedsUpdate(_ menu: NSMenu) {
+        NSApp.activate(ignoringOtherApps: true)
         menu.removeAllItems()
 
         let isVisible = panel?.isVisible ?? false
@@ -204,7 +231,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     @objc private func syncNowAction() {
         Task {
-            await state.syncCollection()
+            await state.syncCollection(showFeedback: true)
         }
     }
 

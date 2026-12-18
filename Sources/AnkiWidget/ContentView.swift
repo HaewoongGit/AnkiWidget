@@ -163,38 +163,8 @@ struct ContentView: View {
     @ViewBuilder
     private var cardBody: some View {
         if let card = state.currentCard {
-            ScrollView(.vertical, showsIndicators: true) {
-                VStack(alignment: .leading, spacing: 8) {
-                    if card.questionText.isEmpty {
-                        Text("(빈 질문)")
-                            .font(.system(size: 15, weight: .medium))
-                            .foregroundColor(.primary)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                    } else {
-                        Text(card.questionAttributed)
-                            .foregroundColor(.primary)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .textSelection(.enabled)
-                    }
-
-                    if state.isShowingAnswer {
-                        Divider()
-                            .background(Color.white.opacity(0.15))
-
-                        if card.answerText.isEmpty {
-                            Text("(빈 답변)")
-                                .font(.system(size: 14))
-                                .foregroundColor(.primary.opacity(0.9))
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                        } else {
-                            Text(card.answerAttributed)
-                                .foregroundColor(.primary.opacity(0.9))
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                                .textSelection(.enabled)
-                        }
-                    }
-                }
-            }
+            CardWebView(html: state.isShowingAnswer ? card.answerHTML : card.questionHTML)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else {
             VStack(spacing: 8) {
                 Spacer()

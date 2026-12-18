@@ -24,6 +24,8 @@ struct DeckStats: Sendable, Equatable {
 struct AnkiCard: Sendable, Equatable {
     let cardId: Int
     let deckName: String
+    let questionHTML: String
+    let answerHTML: String
     let questionText: String
     let answerText: String
     let questionAttributed: AttributedString
@@ -117,6 +119,8 @@ final class AnkiConnectClient: Sendable {
         return AnkiCard(
             cardId: payload.cardId,
             deckName: payload.deckName ?? "Anki",
+            questionHTML: payload.question ?? "",
+            answerHTML: payload.answer ?? "",
             questionText: questionPlain,
             answerText: answerPlain,
             questionAttributed: HTMLCleaner.toAttributedString(questionTagged, fontSize: 15, baseWeight: .medium),
@@ -200,6 +204,7 @@ final class AnkiConnectClient: Sendable {
 
     func answerCard(ease: Int) async throws -> Bool {
         let actions: [[String: Any]] = [
+            ["action": "guiShowAnswer", "version": 6],
             ["action": "guiAnswerCard", "version": 6, "params": ["ease": ease]]
         ]
         let data = try await sendRequest(action: "multi", params: ["actions": actions])
@@ -207,13 +212,14 @@ final class AnkiConnectClient: Sendable {
         if let error = decoded.error {
             throw AnkiConnectError.apiError(error)
         }
-        guard let first = decoded.result?.first else {
+        guard let results = decoded.result, results.count >= 2 else {
             return false
         }
-        if let error = first.error {
+        let answerResult = results[1]
+        if let error = answerResult.error {
             throw AnkiConnectError.apiError(error)
         }
-        return first.result ?? false
+        return answerResult.result ?? false
     }
 
     func undo() async throws -> Bool {

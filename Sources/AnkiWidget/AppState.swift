@@ -92,13 +92,19 @@ final class AppState: ObservableObject {
                 isShowingAnswer = false
                 statusMessage = nil
                 let statsDeck = selectedDeck ?? card.deckName
-                deckStats = await client.fetchDeckStats(deckName: statsDeck)
+                Task { [weak self] in
+                    let stats = await self?.client.fetchDeckStats(deckName: statsDeck)
+                    self?.deckStats = stats
+                }
             } else {
                 currentCard = nil
                 isShowingAnswer = false
                 statusMessage = "현재 학습 중인 카드 없음.\n메뉴바에서 덱 선택 필요."
                 if let statsDeck = selectedDeck {
-                    deckStats = await client.fetchDeckStats(deckName: statsDeck)
+                    Task { [weak self] in
+                        let stats = await self?.client.fetchDeckStats(deckName: statsDeck)
+                        self?.deckStats = stats
+                    }
                 } else {
                     deckStats = nil
                 }
@@ -111,12 +117,7 @@ final class AppState: ObservableObject {
 
     func revealAnswer() async {
         guard currentCard != nil, !isShowingAnswer else { return }
-        do {
-            _ = try await client.showAnswer()
-            isShowingAnswer = true
-        } catch {
-            statusMessage = error.localizedDescription
-        }
+        isShowingAnswer = true
     }
 
     func submitAnswer(ease: Int) async {
@@ -126,14 +127,7 @@ final class AppState: ObservableObject {
         defer { isLoading = false }
 
         do {
-            if !isShowingAnswer {
-                _ = try await client.showAnswer()
-            }
-            var ok = try await client.answerCard(ease: ease)
-            if !ok {
-                _ = try? await client.showAnswer()
-                ok = try await client.answerCard(ease: ease)
-            }
+            let ok = try await client.answerCard(ease: ease)
             if ok {
                 isShowingAnswer = false
                 resetAutoSyncTimer()

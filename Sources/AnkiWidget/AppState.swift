@@ -23,6 +23,7 @@ final class AppState: ObservableObject {
     private var syncTimer: Timer?
     private var autoSyncInterval: TimeInterval = 180
     private var toastTask: Task<Void, Never>?
+    private var showAnswerTask: Task<Void, Never>?
 
     var effectiveOpacity: Double {
         if stealthHoverMode && !isHovered {
@@ -54,6 +55,8 @@ final class AppState: ObservableObject {
     }
 
     func selectDeck(_ name: String) async {
+        showAnswerTask?.cancel()
+        showAnswerTask = nil
         selectedDeck = name
         UserDefaults.standard.set(name, forKey: deckDefaultsKey)
         isLoading = true
@@ -74,6 +77,8 @@ final class AppState: ObservableObject {
     }
 
     func refreshCard() async {
+        showAnswerTask?.cancel()
+        showAnswerTask = nil
         isLoading = true
         defer { isLoading = false }
 
@@ -118,6 +123,11 @@ final class AppState: ObservableObject {
     func revealAnswer() async {
         guard currentCard != nil, !isShowingAnswer else { return }
         isShowingAnswer = true
+        showAnswerTask?.cancel()
+        showAnswerTask = Task { [client] in
+            guard !Task.isCancelled else { return }
+            _ = try? await client.showAnswer()
+        }
     }
 
     func submitAnswer(ease: Int) async {
@@ -125,6 +135,11 @@ final class AppState: ObservableObject {
         stopAudio()
         isLoading = true
         defer { isLoading = false }
+
+        if let pendingShow = showAnswerTask {
+            await pendingShow.value
+            showAnswerTask = nil
+        }
 
         do {
             let ok = try await client.answerCard(ease: ease)
@@ -210,6 +225,11 @@ final class AppState: ObservableObject {
         let deckToReload = selectedDeck ?? currentCard?.deckName
         isLoading = true
         defer { isLoading = false }
+
+        if let pendingShow = showAnswerTask {
+            await pendingShow.value
+            showAnswerTask = nil
+        }
 
         do {
             let ok = try await client.undo()

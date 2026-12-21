@@ -85,11 +85,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                   panel.isKeyWindow else {
                 return event
             }
-            let modifiers = event.modifierFlags.intersection([.command, .control, .option])
+            let modifiers = event.modifierFlags.intersection([.command, .control, .option, .shift])
+            if modifiers == .command, event.keyCode == 6 { // Cmd+Z
+                self.handleHotKeyAction(.undo)
+                return nil
+            }
             guard modifiers.isEmpty else { return event }
 
             switch event.keyCode {
-            case 50: // Backtick (`)
+            case 19, 84: // 2, Keypad 2
                 self.handleHotKeyAction(.revealAnswer)
                 return nil
             case 18, 83: // 1, Keypad 1
@@ -97,9 +101,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 return nil
             case 20, 85: // 3, Keypad 3
                 self.handleHotKeyAction(.submitEase(3))
-                return nil
-            case 6: // Z
-                self.handleHotKeyAction(.undo)
                 return nil
             default:
                 return event

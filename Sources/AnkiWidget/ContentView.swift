@@ -130,7 +130,7 @@ struct ContentView: View {
             }
             .buttonStyle(.plain)
             .disabled(state.isLoading)
-            .help("이전 카드로 되돌리기 (Z)")
+            .help("이전 카드로 되돌리기 (⌘Z)")
 
             Button {
                 Task { await state.refreshCard() }
@@ -230,7 +230,7 @@ struct ContentView: View {
                 Button {
                     Task { await state.revealAnswer() }
                 } label: {
-                    Text("정답 보기 (`)")
+                    Text("정답 보기 (2)")
                         .font(.system(size: 12.5, weight: .semibold))
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 6)

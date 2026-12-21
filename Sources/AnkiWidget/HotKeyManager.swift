@@ -51,7 +51,7 @@ final class HotKeyManager {
                 let action: StudyHotKeyAction?
                 switch hotKeyID.id {
                 case 1: action = .toggleVisibility
-                case 2: action = .revealAnswer
+                case 2, 10: action = .revealAnswer
                 case 3, 8: action = .submitEase(1)
                 case 4: action = .submitEase(2)
                 case 5, 9: action = .submitEase(3)
@@ -93,26 +93,27 @@ final class HotKeyManager {
         )
     }
 
-    /// Registers Backtick (`) and 1, 3, Z globally while widget is visible
+    /// Registers 1, 2, 3 (incl. keypad) and Cmd+Z globally while widget is visible
     func registerStudyHotKeys() {
         unregisterStudyHotKeys()
         installHandlerIfNeeded()
 
-        let mappings: [(UInt32, UInt32)] = [
-            (2, UInt32(kVK_ANSI_Grave)),
-            (3, UInt32(kVK_ANSI_1)),
-            (5, UInt32(kVK_ANSI_3)),
-            (7, UInt32(kVK_ANSI_Z)),
-            (8, UInt32(kVK_ANSI_Keypad1)),
-            (9, UInt32(kVK_ANSI_Keypad3))
+        let mappings: [(UInt32, UInt32, UInt32)] = [
+            (2, UInt32(kVK_ANSI_2), 0),
+            (10, UInt32(kVK_ANSI_Keypad2), 0),
+            (3, UInt32(kVK_ANSI_1), 0),
+            (5, UInt32(kVK_ANSI_3), 0),
+            (7, UInt32(kVK_ANSI_Z), UInt32(cmdKey)),
+            (8, UInt32(kVK_ANSI_Keypad1), 0),
+            (9, UInt32(kVK_ANSI_Keypad3), 0)
         ]
 
-        for (id, keyCode) in mappings {
+        for (id, keyCode, modifiers) in mappings {
             var ref: EventHotKeyRef?
             let hotKeyID = EventHotKeyID(signature: OSType(0x414E4B49), id: id)
             let status = RegisterEventHotKey(
                 keyCode,
-                0,
+                modifiers,
                 hotKeyID,
                 GetApplicationEventTarget(),
                 0,

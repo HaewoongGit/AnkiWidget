@@ -89,7 +89,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             guard modifiers.isEmpty else { return event }
 
             switch event.keyCode {
-            case 49: // Space
+            case 50: // Backtick (`)
                 self.handleHotKeyAction(.revealAnswer)
                 return nil
             case 18, 83: // 1, Keypad 1

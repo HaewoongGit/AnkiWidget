@@ -230,7 +230,7 @@ struct ContentView: View {
                 Button {
                     Task { await state.revealAnswer() }
                 } label: {
-                    Text("정답 보기 (Space)")
+                    Text("정답 보기 (`)")
                         .font(.system(size: 12.5, weight: .semibold))
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 6)

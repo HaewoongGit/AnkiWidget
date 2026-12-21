@@ -93,13 +93,13 @@ final class HotKeyManager {
         )
     }
 
-    /// Registers Space and 1~4 globally while widget is visible
+    /// Registers Backtick (`) and 1, 3, Z globally while widget is visible
     func registerStudyHotKeys() {
         unregisterStudyHotKeys()
         installHandlerIfNeeded()
 
         let mappings: [(UInt32, UInt32)] = [
-            (2, UInt32(kVK_Space)),
+            (2, UInt32(kVK_ANSI_Grave)),
             (3, UInt32(kVK_ANSI_1)),
             (5, UInt32(kVK_ANSI_3)),
             (7, UInt32(kVK_ANSI_Z)),

@@ -33,6 +33,7 @@ struct AnkiCard: Sendable, Equatable {
     let buttons: [Int]
     let nextReviews: [String]
     let audioFiles: [String]
+    let englishText: String
     let queueType: CardQueueType
 }
 
@@ -114,6 +115,7 @@ final class AnkiConnectClient: Sendable {
         )
         let answerPlain = HTMLCleaner.stripFormattingTags(answerTagged)
         let audioFiles = Self.extractAudioFiles(from: payload.fields)
+        let englishText = Self.extractEnglishText(from: payload.fields)
         let queueType = await fetchCardQueueType(cardId: payload.cardId)
 
         return AnkiCard(
@@ -128,6 +130,7 @@ final class AnkiConnectClient: Sendable {
             buttons: payload.buttons ?? [1, 2, 3, 4],
             nextReviews: payload.nextReviews ?? [],
             audioFiles: audioFiles,
+            englishText: englishText,
             queueType: queueType
         )
     }
@@ -343,6 +346,21 @@ private struct DeckStatPayload: Decodable {
 }
 
 extension AnkiConnectClient {
+    private static func extractEnglishText(from fields: [String: FieldPayload]?) -> String {
+        guard let fields else { return "" }
+        let preferredKeys = ["English_Text", "Text", "Word", "Front"]
+        for key in preferredKeys {
+            if let raw = fields[key]?.value {
+                let cleaned = HTMLCleaner.clean(raw, keepFormattingTags: false)
+                    .trimmingCharacters(in: .whitespacesAndNewlines)
+                if !cleaned.isEmpty {
+                    return cleaned
+                }
+            }
+        }
+        return ""
+    }
+
     private static func extractAudioFiles(from fields: [String: FieldPayload]?) -> [String] {
         guard let fields else { return [] }
         let sortedValues = fields.values

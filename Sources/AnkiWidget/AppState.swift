@@ -1,3 +1,4 @@
+import AppKit
 import AVFoundation
 import Combine
 import Foundation
@@ -12,6 +13,7 @@ final class AppState: ObservableObject {
     @Published var statusMessage: String? = "Anki 연결 확인 중..."
     @Published var isLoading: Bool = false
     @Published var isPlayingAudio: Bool = false
+    @Published var didCopyEnglishText: Bool = false
     @Published var toastMessage: String?
     @Published var opacity: Double = 0.85
     @Published var stealthHoverMode: Bool = false
@@ -24,6 +26,7 @@ final class AppState: ObservableObject {
     private var autoSyncInterval: TimeInterval = 180
     private var toastTask: Task<Void, Never>?
     private var showAnswerTask: Task<Void, Never>?
+    private var copyFeedbackTask: Task<Void, Never>?
 
     var effectiveOpacity: Double {
         if stealthHoverMode && !isHovered {
@@ -84,6 +87,9 @@ final class AppState: ObservableObject {
 
         do {
             if let card = try await client.fetchCurrentCard() {
+                if currentCard?.cardId != card.cardId {
+                    resetCopyFeedback()
+                }
                 currentCard = card
                 if let currentSelected = selectedDeck {
                     let isSameOrSubdeck = card.deckName == currentSelected
@@ -102,6 +108,7 @@ final class AppState: ObservableObject {
                     self?.deckStats = stats
                 }
             } else {
+                resetCopyFeedback()
                 currentCard = nil
                 isShowingAnswer = false
                 statusMessage = "현재 학습 중인 카드 없음.\n메뉴바에서 덱 선택 필요."
@@ -175,6 +182,29 @@ final class AppState: ObservableObject {
         audioPlayer?.stop()
         audioPlayer = nil
         isPlayingAudio = false
+    }
+
+    func copyEnglishText() {
+        guard let text = currentCard?.englishText, !text.isEmpty else { return }
+        let quoted = "\"\(text)\""
+        let pasteboard = NSPasteboard.general
+        pasteboard.clearContents()
+        pasteboard.setString(quoted, forType: .string)
+
+        copyFeedbackTask?.cancel()
+        didCopyEnglishText = true
+        showToast("영어 원문 복사됨")
+        copyFeedbackTask = Task { @MainActor [weak self] in
+            try? await Task.sleep(nanoseconds: 1_500_000_000)
+            guard !Task.isCancelled else { return }
+            self?.didCopyEnglishText = false
+        }
+    }
+
+    private func resetCopyFeedback() {
+        copyFeedbackTask?.cancel()
+        copyFeedbackTask = nil
+        didCopyEnglishText = false
     }
 
     func startAutoSync(interval: TimeInterval = 180) {

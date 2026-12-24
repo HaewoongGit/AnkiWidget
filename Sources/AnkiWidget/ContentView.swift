@@ -109,6 +109,18 @@ struct ContentView: View {
 
             Spacer()
 
+            if let card = state.currentCard, !card.englishText.isEmpty {
+                Button {
+                    state.copyEnglishText()
+                } label: {
+                    Image(systemName: state.didCopyEnglishText ? "checkmark" : "doc.on.doc")
+                        .font(.system(size: 10, weight: .medium))
+                        .foregroundColor(state.didCopyEnglishText ? .green.opacity(0.85) : .secondary)
+                }
+                .buttonStyle(.plain)
+                .help("영어 원문 복사")
+            }
+
             if let card = state.currentCard, !card.audioFiles.isEmpty {
                 Button {
                     Task { await state.playAudio() }
